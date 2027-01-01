@@ -1,19 +1,13 @@
 'use client';
 
-import { use, useEffect, useRef, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SoundMenu } from '@/components/SoundMenu';
 import { TableTheme } from '@/components/TableTheme';
 import { ChatPanel } from '@/components/ChatPanel';
-import { GameOver } from '@/components/GameOver';
-import { GameTable } from '@/components/GameTable';
-import { Lobby } from '@/components/Lobby';
-import { RoundSummary } from '@/components/RoundSummary';
+import { GameScreen } from '@/components/GameScreen';
 import { useRoom } from '@/lib/client/useRoom';
 import { lastName, loadSession, rememberName, saveSession, type Session } from '@/lib/client/session';
-
-/** Cuánto se queda la última baza de la ronda a la vista antes del resumen. */
-const ROUND_END_HOLD_MS = 5000;
 
 export default function RoomPage({ params }: { params: Promise<{ code: string }> }) {
   const { code: rawCode } = use(params);
@@ -29,34 +23,6 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
 
   const room = useRoom(code, session);
   const { state } = room;
-
-  /**
-   * Al jugarse la última carta la ronda termina de una, así que el resumen
-   * taparía la baza que la define. Retenemos la mesa unos segundos para verla.
-   */
-  const [holdTable, setHoldTable] = useState(false);
-  const prevPhase = useRef<string | null>(null);
-
-  // Se calcula durante el render, no en un efecto: si esperáramos al efecto, el
-  // render en el que la fase pasa a 'roundEnd' vería holdTable todavía en false
-  // y desmontaría la mesa por un instante, perdiendo la última baza.
-  if (state && prevPhase.current !== state.phase) {
-    const previo = prevPhase.current;
-    prevPhase.current = state.phase;
-
-    // Solo si veníamos jugando: quien entra o recarga en pleno resumen no espera.
-    if (previo === 'playing' && state.phase === 'roundEnd') {
-      if (!holdTable) setHoldTable(true);
-    } else if (state.phase !== 'roundEnd' && holdTable) {
-      setHoldTable(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!holdTable) return;
-    const id = setTimeout(() => setHoldTable(false), ROUND_END_HOLD_MS);
-    return () => clearTimeout(id);
-  }, [holdTable]);
 
   // El único error que queda es el corte de conexión: se va solo a los 3,5s.
   useEffect(() => {
@@ -111,9 +77,6 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
   }
 
   const youId = session!.playerId;
-  const props = { state, youId, busy: room.busy, act: room.act };
-  const showTable =
-    state.phase === 'bidding' || state.phase === 'playing' || holdTable;
 
   return (
     <main className="min-h-dvh">
@@ -152,11 +115,9 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         </div>
       )}
 
-      <div key={showTable ? 'table' : state.phase} className="screen-in">
-        {state.phase === 'lobby' && <Lobby {...props} />}
-        {showTable && <GameTable {...props} />}
-        {state.phase === 'roundEnd' && !holdTable && <RoundSummary {...props} />}
-        {state.phase === 'gameOver' && <GameOver {...props} />}
+      {/* En pantallas medianas se corre para no quedar debajo del chat. */}
+      <div className="lg:pl-78 2xl:pl-0">
+        <GameScreen state={state} youId={youId} busy={room.busy} act={room.act} />
       </div>
 
       <ChatPanel state={state} youId={youId} session={session} act={room.act} />

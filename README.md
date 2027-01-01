@@ -1,22 +1,26 @@
-# Basas Online
+# 🃏 Basas Online
 
 Juego de bazas con predicción (*Oh Hell / Estimación*) para jugar con amigos por internet.
 Creás una sala, pasás el código, y a jugar.
 
+![Inicio, partida contra bots y resumen de una ronda](docs/capturas.png)
+
 ## Reglas
 
 - Baraja francesa de 52 cartas, del 2 al A (el as es la más alta).
-- Cada ronda se reparten cartas (arranca en 5 y sube de a una hasta 10, según cuántos sean)
+- En cada ronda se reparten entre 1 y 8 cartas, en orden sorteado (con 7 u 8 personas entran menos),
   y se da vuelta una carta que define el **palo de triunfo**.
+- La partida **corta** tiene 9 rondas y la **larga**, 18. Las rondas 9 y 18 se juegan sin triunfo.
 - **Apuesta**: cada jugador predice *exactamente* cuántas bazas va a ganar.
   El que reparte apuesta último y **no puede hacer que la suma cierre justo**:
   siempre tiene que fallar alguien.
-- **Juego**: hay que servir el palo de salida si tenés. Gana la baza el triunfo más alto;
+- **Juego**: hay que servir el palo de salida. Si no tenés, estás obligado a tirar triunfo;
+  si tampoco tenés triunfo, tirás cualquiera. Gana la baza el triunfo más alto;
   si no se jugó triunfo, la carta más alta del palo de salida.
 - **Puntaje**: si clavaste tu predicción, `10 + 3 × bazas`. Si erraste, solo las bazas que hiciste.
 - Gana quien más puntos junte al final de las rondas.
 
-Se puede jugar de 2 a 6, y completar con bots.
+Se puede jugar de 2 a 8, y completar con bots. También hay chat, reacciones y canal de voz.
 
 ## Cómo está armado
 

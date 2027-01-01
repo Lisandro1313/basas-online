@@ -6,17 +6,20 @@ import {
   deleteDoc,
   doc,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
+  where,
 } from 'firebase/firestore';
-import { clientDb } from './firebase';
+import { clientDb, signInForVoice } from './firebase';
 import { getVolume } from './audio';
-import type { Session } from './session';
+import { credentialHeaders, type Session } from './session';
 
 /**
  * Canal de voz entre humanos por WebRTC, en malla (cada par de humanos conectados
  * abre una conexión directa). La señalización (quién está y las ofertas/candidatos)
- * va por Firestore, en la rama `voice/<code>`.
+ * va por Firestore, en la rama `voice/<code>`, y las reglas solo dejan pasar a
+ * quien tenga el pase de esa sala.
  *
  * Notas honestas:
  *  - Usa STUN gratis de Google. En la mayoría de las redes hogareñas conecta; en
@@ -48,6 +51,23 @@ export interface VoiceHook {
   join: () => Promise<void>;
   leave: () => void;
   toggleMute: () => void;
+}
+
+/** El servidor da el pase solo a quien está sentado en la sala. */
+async function openVoiceChannel(code: string, session: Session) {
+  const res = await fetch(`/api/rooms/${code}/voice`, {
+    method: 'POST',
+    headers: credentialHeaders(session),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  try {
+    await signInForVoice(data.token);
+  } catch (err) {
+    // Si el proyecto no tiene Firebase Auth habilitado, se sigue sin pase: quién
+    // entra lo deciden las reglas publicadas, no este código.
+    console.warn('Voz sin pase:', err);
+  }
 }
 
 export function useVoice(code: string, session: Session | null, myName: string): VoiceHook {
@@ -118,10 +138,11 @@ export function useVoice(code: string, session: Session | null, myName: string):
   }, []);
 
   const join = useCallback(async () => {
-    if (!db || !myId || joined || connecting) return;
+    if (!db || !session || joined || connecting) return;
     setConnecting(true);
     setError(null);
     try {
+      await openVoiceChannel(code, session);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       localStream.current = stream;
       watchLevel('self', stream, true);
@@ -225,11 +246,10 @@ export function useVoice(code: string, session: Session | null, myName: string):
       });
 
       // Señales dirigidas a mí: ofertas, respuestas y candidatos.
-      const unsubSignals = onSnapshot(signalsCol, (snap) => {
+      const unsubSignals = onSnapshot(query(signalsCol, where('to', '==', myId)), (snap) => {
         snap.docChanges().forEach(async (ch) => {
           if (ch.type !== 'added') return;
           const s = ch.doc.data() as { from: string; to: string; type: string; data: string };
-          if (s.to !== myId) return;
           void deleteDoc(ch.doc.ref).catch(() => {}); // consumida
           const pc = ensurePc(s.from);
           try {
@@ -284,7 +304,7 @@ export function useVoice(code: string, session: Session | null, myName: string):
     } finally {
       setConnecting(false);
     }
-  }, [db, myId, joined, connecting, code, myName, peers, watchLevel]);
+  }, [db, session, myId, joined, connecting, code, myName, peers, watchLevel]);
 
   const leave = useCallback(() => {
     cleanupRef.current();

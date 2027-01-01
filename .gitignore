@@ -31,3 +31,6 @@ serviceAccountKey.json
 
 # Soundtracks (se sirven desde el release de GitHub)
 *.mp3
+
+# Emulador de Firebase
+*-debug.log

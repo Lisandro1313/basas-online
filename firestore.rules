@@ -20,12 +20,37 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Señalización del canal de voz (WebRTC): presencia y ofertas/candidatos.
-    // No hay nada sensible (son datos de conexión efímeros), y WebRTC necesita
-    // que los navegadores escriban acá directo, así que va abierto pero acotado
-    // a esta rama.
-    match /voice/{code}/{document=**} {
-      allow read, write: if true;
+    // Señalización del canal de voz (WebRTC). Los navegadores escriben acá
+    // directo, y los candidatos ICE llevan la IP de cada uno: solo entra quien
+    // tenga el pase de la sala, que firma el servidor (api/rooms/[code]/voice).
+    match /voice/{code} {
+      function inRoom() {
+        return request.auth != null && request.auth.token.room == code;
+      }
+
+      match /peers/{playerId} {
+        allow read: if inRoom();
+        allow create, update: if inRoom()
+          && request.auth.uid == playerId
+          && request.resource.data.keys().hasOnly(['name', 'at', 'hb'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 16
+          && request.resource.data.at is int;
+        // Cualquiera de la sala limpia a los que se desconectaron sin avisar.
+        allow delete: if inRoom();
+      }
+
+      match /signals/{signal} {
+        // Cada uno lee y borra solo lo que le mandaron.
+        allow read, delete: if inRoom() && resource.data.to == request.auth.uid;
+        allow create: if inRoom()
+          && request.resource.data.keys().hasOnly(['from', 'to', 'type', 'data', 'at'])
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.to is string
+          && request.resource.data.type in ['offer', 'answer', 'candidate']
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 20000;
+      }
     }
 
     // Cualquier otra colección, cerrada.

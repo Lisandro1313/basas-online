@@ -1,20 +1,21 @@
 name: Deploy a Vercel
 
-# El webhook nativo de Vercel a veces no dispara. Este workflow llama a un
-# "Deploy Hook" de Vercel en cada push a main, así el deploy sale siempre.
+# Vercel despliega solo con cada push a main. Este workflow es el plan B para
+# cuando su webhook no dispara: se corre a mano y llama a un "Deploy Hook".
 #
 # Para activarlo (una sola vez):
 #   1. Vercel > Proyecto basas-online > Settings > Git > Deploy Hooks.
 #   2. Crear uno para la rama `main` y copiar la URL.
 #   3. GitHub > repo > Settings > Secrets and variables > Actions >
 #      New repository secret, nombre VERCEL_DEPLOY_HOOK, pegar la URL.
-#      (o pasármela y lo cargo con `gh secret set`).
 #
 # Sin el secret, el workflow no hace nada (no falla).
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   deploy:

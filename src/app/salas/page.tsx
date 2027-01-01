@@ -18,7 +18,6 @@ interface RoomSummary {
 
 interface GameSummary {
   id: string;
-  code: string;
   name: string;
   players: string[];
   status: 'playing' | 'finished' | 'unfinished';
@@ -112,7 +111,7 @@ export default function SalasPage() {
         <Link href="/" className="text-sm text-white/60 hover:text-white">
           ← Inicio
         </Link>
-        <h1 className="text-xl font-black text-amber-300">Salas</h1>
+        <h1 className="font-display text-2xl text-amber-300">Salas</h1>
         <button
           onClick={() => void load(true)}
           className="rounded-lg bg-white/10 px-3 py-1 text-sm hover:bg-white/20"
@@ -127,7 +126,6 @@ export default function SalasPage() {
           value={name}
           maxLength={16}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Lisandro"
           className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 px-3 py-2 outline-none focus:border-amber-400"
         />
       </label>
@@ -135,7 +133,7 @@ export default function SalasPage() {
       {error && <p className="text-center text-sm text-rose-300">{error}</p>}
 
       {rooms === null ? (
-        <p className="text-center text-white/50">Buscando salas…</p>
+        !error && <p className="text-center text-white/60">Buscando salas…</p>
       ) : rooms.length === 0 ? (
         <div className="space-y-3 rounded-2xl border border-white/15 bg-black/30 p-6 text-center">
           <p className="text-white/70">No hay ninguna mesa abierta ahora.</p>

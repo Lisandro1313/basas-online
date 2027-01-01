@@ -168,6 +168,8 @@ export function GameTable({ state, youId, busy, act }: Props) {
   const onTable = reveal ? reveal.cards : state.trick;
   const seconds = Math.ceil(remaining / 1000);
   const myTurn = Boolean(you?.isYourTurn);
+  // Mientras se muestra la baza ganada, el servidor todavía no acepta cartas.
+  const canPlay = state.phase === 'playing' && myTurn && !reveal;
   // Los avisos rojos son solo para vos: que a otro se le acabe el tiempo no
   // tiene por qué ponerte nervioso.
   const urgent = myTurn && seconds <= 10 && seconds > 0;
@@ -355,9 +357,10 @@ export function GameTable({ state, youId, busy, act }: Props) {
       {/* Tu mano */}
       {you && you.hand.length > 0 && (
         <div className="space-y-2">
-          <p className="text-center text-sm text-white/60">
+          <p className="min-h-7 text-center text-sm text-white/60">
             {state.phase === 'playing' &&
-              (you.isYourTurn ? (
+              !reveal &&
+              (canPlay ? (
                 <span
                   className={`inline-block rounded-full px-3 py-1 font-bold ${
                     critical
@@ -379,8 +382,7 @@ export function GameTable({ state, youId, busy, act }: Props) {
             style={{ maxWidth: `${Math.min(you.hand.length, 8) * 4.6}rem` }}
           >
             {you.hand.map((card) => {
-              const playable =
-                state.phase === 'playing' && you.isYourTurn && you.playableIds.includes(card.id);
+              const playable = canPlay && you.playableIds.includes(card.id);
               return (
                 <div
                   key={card.id}

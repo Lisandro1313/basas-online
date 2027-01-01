@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+@theme inline {
+  --font-display: var(--font-young-serif), Georgia, serif;
+}
+
 /* Tema de mesa (paño, riel y fondo). Se cambia con [data-table] en <html>.
    Por defecto: verde clásico. */
 :root {
@@ -36,6 +40,39 @@
   box-shadow:
     inset 0 0 70px rgba(0, 0, 0, 0.5),
     inset 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Inicio: abanico de cartas apoyado sobre el paño. */
+.home-felt {
+  background: var(--felt);
+  box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.45);
+}
+
+.fan-card {
+  container-type: inline-size;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: clamp(76px, 24cqw, 128px);
+  transform-origin: 50% 160%;
+  transform: translateX(-50%) rotate(var(--angle));
+  animation: fan-open 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes fan-open {
+  from {
+    transform: translateX(-50%) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+html {
+  background-color: #060a09;
 }
 
 body {
@@ -270,6 +307,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .fan-card,
+  .deal-in,
   .turn-flash,
   .urgent-vignette,
   .card-glow,

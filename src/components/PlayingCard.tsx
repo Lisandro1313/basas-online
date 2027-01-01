@@ -1,6 +1,6 @@
 'use client';
 
-import { SUIT_SYMBOL, valueLabel } from '@/lib/game/cards';
+import { SUIT_NAME, SUIT_SYMBOL, valueLabel } from '@/lib/game/cards';
 import type { Card } from '@/lib/game/types';
 
 const SIZES = {
@@ -38,7 +38,7 @@ export function PlayingCard({ card, size = 'md', fluid, disabled, selected, glow
       type="button"
       onClick={onClick}
       disabled={!interactive}
-      aria-label={`${valueLabel(card.value)} de ${card.suit}`}
+      aria-label={`${valueLabel(card.value)} de ${SUIT_NAME[card.suit]}`}
       style={fluidStyle}
       className={[
         fluid ? '' : SIZES[size],

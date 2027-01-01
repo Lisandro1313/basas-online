@@ -24,8 +24,8 @@ interface Props {
  * lugar. Todo se mide en unidades de container query (cqmin/cqw) sobre la mesa,
  * así escala parejo en teléfono y en pantalla grande.
  *
- * En el paño: a la izquierda la carta de triunfo (fija toda la ronda), y al
- * lado, en fila, las cartas que se van jugando en la baza. Junto a cada jugador
+ * En el paño: arriba la carta de triunfo (fija toda la ronda) y abajo, en fila,
+ * las cartas que se van jugando en la baza. Junto a cada jugador
  * se apila boca abajo un "masito" por cada baza que ganó en la ronda.
  */
 export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbles }: Props) {
@@ -45,7 +45,7 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
   const avatar = 'clamp(28px, 12cqmin, 60px)';
   const cardW = 'clamp(26px, 9.5cqmin, 52px)';
   const trumpW = 'clamp(30px, 11cqmin, 58px)';
-  const plaqueW = 'clamp(52px, 22cqmin, 104px)';
+  const plaqueW = 'clamp(52px, 20cqmin, 104px)';
   const nameSize = 'clamp(9px, 3cqmin, 13px)';
   const dataSize = 'clamp(9px, 2.8cqmin, 12px)';
   const tinySize = 'clamp(8px, 2.4cqmin, 11px)';
@@ -53,7 +53,7 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
 
   return (
     <div
-      className="relative mx-auto aspect-4/3 w-full max-w-184 sm:aspect-16/10"
+      className="relative mx-auto aspect-square w-full max-w-184 sm:aspect-16/10"
       style={{ containerType: 'size' }}
     >
       {/* Riel y paño */}
@@ -61,26 +61,26 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
         <div className="table-felt absolute inset-[3.5%] rounded-[50%]" />
       </div>
 
-      {/* Triunfo, fijo pegado a la izquierda del paño */}
+      {/* Triunfo, arriba de la baza */}
       {state.trumpCard ? (
         <div
-          className="absolute top-[34%] left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5"
+          className="absolute top-[36%] left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5"
           style={{ containerType: 'inline-size', width: trumpW }}
         >
-          <span className="font-semibold text-white/70" style={{ fontSize: tinySize }}>
-            Triunfo
-          </span>
           <div className="w-full -rotate-6 drop-shadow-lg">
             <PlayingCard card={state.trumpCard} fluid />
           </div>
-          <span className="text-center leading-tight text-white/60" style={{ fontSize: tinySize }}>
-            {SUIT_NAME[state.trumpCard.suit]}
+          <span
+            className="mt-0.5 rounded bg-black/45 px-1.5 whitespace-nowrap text-white/90"
+            style={{ fontSize: tinySize }}
+          >
+            Triunfo: {SUIT_NAME[state.trumpCard.suit]}
           </span>
         </div>
       ) : (
         state.phase !== 'lobby' && (
           <div
-            className="absolute top-[34%] left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
+            className="absolute top-[36%] left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
             style={{ width: trumpW }}
           >
             <span className="font-semibold text-white/70" style={{ fontSize: tinySize }}>
@@ -93,9 +93,9 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
         )
       )}
 
-      {/* Cartel del ganador de la baza, arriba de las cartas */}
+      {/* Cartel del ganador de la baza, abajo de las cartas */}
       {winnerName && onTable.length > 0 && (
-        <div className="pointer-events-none absolute top-[40%] left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 text-center">
+        <div className="pointer-events-none absolute top-[71%] left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 text-center">
           <span
             className="rounded-full bg-black/75 px-2.5 py-1 font-bold text-emerald-300 shadow-lg"
             style={{ fontSize: nameSize }}
@@ -107,8 +107,8 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
 
       {/* Estado de la mano cuando no hay cartas en la mesa */}
       {onTable.length === 0 && (
-        <div className="pointer-events-none absolute top-1/2 left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 text-center">
-          <span className="text-white/30" style={{ fontSize: tinySize }}>
+        <div className="pointer-events-none absolute top-[57%] left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 text-center">
+          <span className="text-white/70" style={{ fontSize: tinySize }}>
             {state.phase === 'bidding' ? 'Apostando…' : 'Esperando…'}
           </span>
         </div>
@@ -118,7 +118,7 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
           de abajo, para que con 8 jugadores no tapen a nadie) */}
       {onTable.length > 0 && (
         <div
-          className="absolute top-[55%] left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-end justify-center"
+          className="absolute top-[57%] left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-end justify-center"
           style={{ gap: '2%', maxWidth: '62%' }}
         >
           {onTable.map((played) => (
@@ -158,7 +158,7 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
           <div
             key={player.id}
             className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-            style={at(seat, 44, 38)}
+            style={at(seat, 40, 38)}
           >
             {/* Burbuja de chat sobre la cabeza (mismo formato que los stickers).
                 Se ancla hacia adentro según el asiento: las de la derecha crecen
@@ -239,9 +239,11 @@ export function RoundTable({ state, youId, onTable, reveal, reactions, chatBubbl
               }`}
               style={{ width: plaqueW, marginTop: '-12%', paddingTop: '14%' }}
             >
-              <p className="truncate leading-tight font-semibold" style={{ fontSize: nameSize }}>
+              <p
+                className={`truncate leading-tight font-semibold ${isYou ? 'text-amber-300' : ''}`}
+                style={{ fontSize: nameSize }}
+              >
                 {player.name}
-                {isYou && <span className="text-amber-300"> (vos)</span>}
               </p>
 
               {state.phase !== 'lobby' && player.bid !== null ? (

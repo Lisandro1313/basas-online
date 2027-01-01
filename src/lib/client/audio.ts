@@ -11,10 +11,6 @@
  * Todo se enruta además por una reverb corta (impulso generado, sin archivos):
  * un sonido totalmente seco delata que es sintético, una cola de sala de 200 ms
  * lo vuelve creíble.
- *
- * Si preferís samples reales, dejá los archivos en `public/sounds/` con estos
- * nombres y se usan en lugar de la síntesis, sin tocar código:
- *   card-play.mp3, card-deal.mp3, trick-won.mp3, bid.mp3, your-turn.mp3, tick.mp3
  */
 
 let ctx: AudioContext | null = null;
@@ -191,62 +187,9 @@ export function unlockAudio() {
   audio();
 }
 
-/* ------------------------------------------------------------------ */
-/* Samples opcionales                                                  */
-/* ------------------------------------------------------------------ */
-
-const SAMPLES: Record<string, string> = {
-  play: '/sounds/card-play.mp3',
-  deal: '/sounds/card-deal.mp3',
-  trick: '/sounds/trick-won.mp3',
-  bid: '/sounds/bid.mp3',
-  turn: '/sounds/your-turn.mp3',
-  tick: '/sounds/tick.mp3',
-};
-
-const loaded: Record<string, AudioBuffer | null> = {};
-
-/** Intenta cargar un sample. Si no está, devuelve null y se usa la síntesis. */
-async function sample(name: string): Promise<AudioBuffer | null> {
-  const ac = audio();
-  if (!ac || !SAMPLES[name]) return null;
-  if (name in loaded) return loaded[name];
-
-  loaded[name] = null; // marca "en curso" para no pedirlo dos veces
-  try {
-    const res = await fetch(SAMPLES[name]);
-    if (!res.ok) return null;
-    const buf = await ac.decodeAudioData(await res.arrayBuffer());
-    loaded[name] = buf;
-    return buf;
-  } catch {
-    return null;
-  }
-}
-
-function playSample(buffer: AudioBuffer, gainValue = 0.8) {
-  const ac = audio();
-  if (!ac || !dry || !wet) return;
-  const src = ac.createBufferSource();
-  src.buffer = buffer;
-  const gain = ac.createGain();
-  gain.gain.value = gainValue;
-  src.connect(gain);
-  gain.connect(dry);
-  gain.connect(wet);
-  src.start();
-}
-
-/** Si hay sample lo usa; si no, ejecuta la síntesis. */
-function emit(name: string, synth: () => void) {
-  if (!prefEnabled('sfx')) return;
-  const cached = loaded[name];
-  if (cached) {
-    playSample(cached);
-    return;
-  }
-  synth();
-  void sample(name); // queda listo para la próxima vez
+/** Ejecuta un efecto si los efectos están prendidos. */
+function emit(synth: () => void) {
+  if (prefEnabled('sfx')) synth();
 }
 
 /* ------------------------------------------------------------------ */
@@ -318,7 +261,7 @@ function thud(when: number, gain: number) {
 
 /** Tirar una carta: roce agudo que baja, más el golpe sobre la mesa. */
 export function sndPlayCard() {
-  emit('play', () => {
+  emit(() => {
     noise({ duration: 0.075, from: 7000, to: 1600, q: 0.9, gain: 0.4 });
     thud(0.02, 0.34);
   });
@@ -326,7 +269,7 @@ export function sndPlayCard() {
 
 /** Reparto: varias cartas seguidas, con ritmo irregular como en la vida real. */
 export function sndDeal() {
-  emit('deal', () => {
+  emit(() => {
     let t = 0;
     for (let i = 0; i < 6; i++) {
       noise({ when: t, duration: 0.06, from: 6500 + Math.random() * 2000, to: 1800, q: 1, gain: 0.26 });
@@ -338,7 +281,7 @@ export function sndDeal() {
 
 /** Baza ganada: las cartas se recogen y arrastran sobre el paño. */
 export function sndTrickWon() {
-  emit('trick', () => {
+  emit(() => {
     noise({ duration: 0.3, from: 3000, to: 700, q: 0.5, gain: 0.3 });
     for (let i = 0; i < 3; i++) {
       noise({ when: 0.05 + i * 0.055, duration: 0.07, from: 5000, to: 1400, q: 1, gain: 0.18 });
@@ -348,7 +291,7 @@ export function sndTrickWon() {
 
 /** Apostar: fichas de póker, dos golpecitos secos y resonantes. */
 export function sndBid() {
-  emit('bid', () => {
+  emit(() => {
     for (let i = 0; i < 2; i++) {
       noise({
         when: i * 0.055,
@@ -368,7 +311,7 @@ export function sndBid() {
  * te podés perder.
  */
 export function sndYourTurn() {
-  emit('turn', () => {
+  emit(() => {
     for (const when of [0, 0.13]) {
       noise({ when, duration: 0.12, from: 950, to: 250, type: 'lowpass', q: 3, gain: 0.55 });
       noise({ when: when + 0.005, duration: 0.045, from: 2600, to: 1400, q: 3, gain: 0.2 });
@@ -378,7 +321,7 @@ export function sndYourTurn() {
 
 /** Últimos segundos: click de madera, seco y bajito. */
 export function sndTick() {
-  emit('tick', () => {
+  emit(() => {
     noise({ duration: 0.035, from: 2000, to: 1200, q: 7, gain: 0.14 });
   });
 }

@@ -6,6 +6,11 @@ export interface Session {
   name: string;
 }
 
+/** Cabeceras con las que el servidor reconoce al jugador. */
+export function credentialHeaders(session: Session | null): Record<string, string> {
+  return session ? { 'x-player-id': session.playerId, 'x-player-token': session.token } : {};
+}
+
 const key = (code: string) => `basas:${code.toUpperCase()}`;
 
 /** Guardamos la identidad por sala: si recargás la página, seguís siendo vos. */

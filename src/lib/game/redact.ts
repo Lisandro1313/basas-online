@@ -1,4 +1,4 @@
-import { PAUSE_SECONDS, TURN_SECONDS, forbiddenBid } from './engine';
+import { PAUSE_SECONDS, ROUND_END_SECONDS, TURN_SECONDS, forbiddenBid } from './engine';
 import { playableCards } from './cards';
 import type { Card, ChatMessage, Phase, PlayedCard, RoundHistory, Suit } from './types';
 import type { RoomState } from './types';
@@ -41,6 +41,8 @@ export interface PublicState {
   pauseSeconds: number;
   botReadyAt: number | null;
   trickPauseUntil: number | null;
+  /** Desde cuándo puede seguir cualquiera si el anfitrión no pasa de ronda. */
+  openContinueAt: number | null;
   /** Cuántas cartas toca en cada ronda. */
   roundCards: number[];
   /** Rondas (1-based) sin triunfo. */
@@ -82,6 +84,8 @@ function nameFor(state: RoomState, id: string): string | undefined {
 
 export function redact(state: RoomState, viewerId: string | null): PublicState {
   const viewer = viewerId ? state.players.find((p) => p.id === viewerId) : undefined;
+  // El chat es para la mesa: quien solo tiene el código no lo lee.
+  const isMember = viewerId !== null && nameFor(state, viewerId) !== undefined;
   const isPlaying = state.phase === 'playing';
   const now = Date.now();
 
@@ -120,6 +124,7 @@ export function redact(state: RoomState, viewerId: string | null): PublicState {
     pauseSeconds: PAUSE_SECONDS,
     botReadyAt: state.botReadyAt,
     trickPauseUntil: state.trickPauseUntil,
+    openContinueAt: state.roundEndedAt ? state.roundEndedAt + ROUND_END_SECONDS * 1000 : null,
     roundCards: state.roundCards,
     noTrumpRounds: state.noTrumpRounds ?? [],
     gameLength: state.gameLength ?? null,
@@ -130,7 +135,7 @@ export function redact(state: RoomState, viewerId: string | null): PublicState {
     log: state.log.slice(-12),
     // Solo las de los últimos segundos: las viejas no le sirven a nadie.
     reactions: state.reactions.filter((r) => now - r.at < 6000),
-    messages: state.messages ?? [],
+    messages: isMember ? state.messages ?? [] : [],
     typing: Object.entries(state.typing ?? {})
       .filter(([id, until]) => id !== viewerId && until > now)
       .map(([id]) => nameFor(state, id))

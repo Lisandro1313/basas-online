@@ -3,6 +3,7 @@ import {
   deal,
   isPlayable,
   playableCards,
+  randomInt,
   shuffle,
   sortHand,
   trickWinner,
@@ -604,6 +605,9 @@ export const TURN_SECONDS = 30;
  */
 export const PAUSE_SECONDS = 180;
 
+/** Lo que se espera al anfitrión en el resumen antes de que pueda seguir cualquiera. */
+export const ROUND_END_SECONDS = 40;
+
 /** Lo que "piensa" un bot antes de mover, para que se pueda seguir la mano. */
 export const BOT_DELAY_SECONDS = 2;
 
@@ -739,6 +743,7 @@ export function createRoom(code: string, hostName: string, hostId: string, token
     pausedAt: null,
     botReadyAt: null,
     trickPauseUntil: null,
+    roundEndedAt: null,
     history: [],
     winnerId: null,
     log: [],
@@ -1024,7 +1029,7 @@ export function setAvatar(state: RoomState, playerId: string, avatar: string | n
   }
 
   // Respaldo si Cloudinary no está configurado: la foto va como data URL chica.
-  if (!avatar.startsWith('data:image/')) throw new RuleError('Formato de imagen inválido.');
+  if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar)) throw new RuleError('Formato de imagen inválido.');
   if (avatar.length > MAX_AVATAR_CHARS) throw new RuleError('La foto es muy pesada.');
   player.avatar = avatar;
 }
@@ -1096,7 +1101,7 @@ export function startGame(state: RoomState, length: 'corta' | 'larga' | number) 
   state.round = 0;
   // Dealer inicial al azar (startRound le suma 1, así que el primero en repartir
   // sale parejo entre todos). De ahí en más va rotando normal.
-  state.dealerIndex = Math.floor(Math.random() * state.players.length);
+  state.dealerIndex = randomInt(state.players.length);
   state.players = state.players.map((p) => ({ ...p, points: 0 }));
   state.history = [];
   state.botStats = { streakId: null, streak: 0, per: {} }; // memoria fresca por partida
@@ -1355,6 +1360,7 @@ function scoreRound(state: RoomState) {
     results,
   });
   state.phase = 'roundEnd';
+  state.roundEndedAt = Date.now();
   log(state, `Fin de la ronda ${state.round}.`);
 
   // Memoria: contamos clavadas y fallos de la partida.
@@ -1408,6 +1414,12 @@ function scoreRound(state: RoomState) {
   for (const d of shuffle(devoluciones)) d();
 }
 
+/** ¿El anfitrión tardó demasiado en pasar de ronda? Entonces sigue cualquiera. */
+export function roundEndExpired(state: RoomState): boolean {
+  if (state.phase !== 'roundEnd' || !state.roundEndedAt) return false;
+  return Date.now() - state.roundEndedAt >= ROUND_END_SECONDS * 1000;
+}
+
 export function nextRound(state: RoomState) {
   if (state.phase !== 'roundEnd') throw new RuleError('La ronda todavía no terminó.');
   startRound(state);
@@ -1418,12 +1430,8 @@ export function nextRound(state: RoomState) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Reinicia el reloj del turno. Se llama después de cada acción, así el plazo
- * lo fija siempre el servidor y todos los clientes ven la misma cuenta atrás.
- */
-/**
- * Reinicia los relojes según quién está en turno. Se llama después de cada
- * acción, así los plazos los fija siempre el servidor.
+ * Reinicia los relojes según quién está en turno. Se llama cuando cambia el
+ * turno, así los plazos los fija siempre el servidor.
  *
  * A un bot no se le corre el reloj de turno: se le da uno propio de un par de
  * segundos para que la mano se pueda seguir con la vista.

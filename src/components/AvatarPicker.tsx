@@ -6,6 +6,7 @@ import { cloudinaryEnabled, uploadAvatar } from '@/lib/client/cloudinary';
 import { AVATAR_EMOJIS, MAX_AVATAR_CHARS } from '@/lib/game/types';
 
 interface Props {
+  roomCode: string;
   name: string;
   avatar: string | null;
   busy: boolean;
@@ -50,7 +51,7 @@ async function shrink(file: File): Promise<string> {
   throw new Error('No se pudo achicar la foto lo suficiente.');
 }
 
-export function AvatarPicker({ name, avatar, busy, act }: Props) {
+export function AvatarPicker({ roomCode, name, avatar, busy, act }: Props) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -62,7 +63,7 @@ export function AvatarPicker({ name, avatar, busy, act }: Props) {
     setWorking(true);
     try {
       // Con Cloudinary: subimos y guardamos la URL (corta). Si no, data URL chica.
-      const avatarValue = cloudinaryEnabled() ? await uploadAvatar(file) : await shrink(file);
+      const avatarValue = cloudinaryEnabled() ? await uploadAvatar(file, roomCode) : await shrink(file);
       await act({ type: 'avatar', avatar: avatarValue });
       setOpen(false);
     } catch {

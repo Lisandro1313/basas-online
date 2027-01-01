@@ -35,10 +35,23 @@ export function createDeck(): Card[] {
   return deck;
 }
 
+/**
+ * Entero al azar entre 0 y max - 1. Usa el generador criptográfico: la salida de
+ * Math.random se puede predecir viendo suficientes resultados, y de acá salen
+ * las cartas de todos.
+ */
+export function randomInt(max: number): number {
+  const limit = Math.floor(2 ** 32 / max) * max; // descarta la cola para no sesgar
+  const buffer = new Uint32Array(1);
+  do crypto.getRandomValues(buffer);
+  while (buffer[0] >= limit);
+  return buffer[0] % max;
+}
+
 export function shuffle<T>(input: T[]): T[] {
   const arr = [...input];
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = randomInt(i + 1);
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;

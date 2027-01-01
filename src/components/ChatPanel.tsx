@@ -101,7 +101,7 @@ export function ChatPanel({ state, youId, session, act }: Props) {
     setError(null);
     setUploading(true);
     try {
-      const url = await uploadChatImage(file);
+      const url = await uploadChatImage(file, state.code);
       await act({ type: 'chat', kind: 'image', url }, { silent: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo enviar la foto.');

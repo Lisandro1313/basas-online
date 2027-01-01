@@ -7,6 +7,7 @@ import { unlockAudio } from '@/lib/client/audio';
 import { cloudinaryEnabled, uploadEmote } from '@/lib/client/cloudinary';
 
 interface Props {
+  roomCode: string;
   busy: boolean;
   /** Emotes de video propios del jugador (URLs de Cloudinary). */
   myEmotes: string[];
@@ -14,7 +15,7 @@ interface Props {
 }
 
 /** Botón flotante + panel para tirar stickers a la mesa (y subir los propios). */
-export function StickerBar({ busy, myEmotes, act }: Props) {
+export function StickerBar({ roomCode, busy, myEmotes, act }: Props) {
   const [open, setOpen] = useState(false);
   const [cooldown, setCooldown] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -36,7 +37,7 @@ export function StickerBar({ busy, myEmotes, act }: Props) {
     setError(null);
     setUploading(true);
     try {
-      const url = await uploadEmote(file);
+      const url = await uploadEmote(file, roomCode);
       await act({ type: 'addEmote', url });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo subir el video.');

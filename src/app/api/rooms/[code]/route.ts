@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
-import { loadRoom } from '@/lib/rooms';
+import { isValidToken, loadRoom } from '@/lib/rooms';
 import { redact } from '@/lib/game/redact';
 import { errorResponse } from '../../_error';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/rooms/[code]?playerId=...&token=...
+ * GET /api/rooms/[code]
  * Devuelve el estado redactado. Sin credenciales válidas se responde la vista
- * de espectador (sin ninguna mano).
+ * de espectador: sin ninguna mano y sin el chat.
  */
 export async function GET(
   request: Request,
@@ -16,12 +16,11 @@ export async function GET(
 ) {
   try {
     const { code } = await params;
-    const url = new URL(request.url);
-    const playerId = url.searchParams.get('playerId');
-    const token = url.searchParams.get('token');
+    const playerId = request.headers.get('x-player-id');
+    const token = request.headers.get('x-player-token');
 
     const row = await loadRoom(code);
-    const valid = playerId && token && row.state.tokens[playerId] === token;
+    const valid = playerId && token && isValidToken(row.state, playerId, token);
 
     return NextResponse.json({
       version: row.version,

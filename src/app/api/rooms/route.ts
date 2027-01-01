@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createRoom } from '@/lib/game/engine';
 import { insertRoom, makeCode, makeId, makeToken } from '@/lib/rooms';
 import { redact } from '@/lib/game/redact';
+import { limitRequests } from '@/lib/rate-limit';
 import { errorResponse } from '../_error';
 
 export const dynamic = 'force-dynamic';
@@ -9,6 +10,7 @@ export const dynamic = 'force-dynamic';
 /** POST /api/rooms — crea una sala y devuelve las credenciales del anfitrión. */
 export async function POST(request: Request) {
   try {
+    limitRequests(request, 'create', 10);
     const { name } = await request.json();
     if (typeof name !== 'string' || !name.trim()) {
       return NextResponse.json({ error: 'Poné tu nombre.' }, { status: 400 });

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { clientDb } from './firebase';
 import type { PublicState } from '@/lib/game/redact';
-import type { Session } from './session';
+import { credentialHeaders, type Session } from './session';
 
 export interface RoomHook {
   state: PublicState | null;
@@ -34,22 +34,27 @@ export function useRoom(code: string, session: Session | null): RoomHook {
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
+  // Las respuestas pueden llegar desordenadas: una lectura vieja no pisa a una
+  // jugada más nueva.
+  const applyUpdate = useCallback((update: { version: number; state: PublicState }) => {
+    if (update.version < versionRef.current) return;
+    versionRef.current = update.version;
+    setState(update.state);
+  }, []);
+
   const refresh = useCallback(async () => {
     const current = sessionRef.current;
-    const params = new URLSearchParams();
-    if (current) {
-      params.set('playerId', current.playerId);
-      params.set('token', current.token);
-    }
     try {
-      const res = await fetch(`/api/rooms/${code}?${params}`, { cache: 'no-store' });
+      const res = await fetch(`/api/rooms/${code}`, {
+        cache: 'no-store',
+        headers: credentialHeaders(current),
+      });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? 'No se pudo leer la sala.');
         return;
       }
-      versionRef.current = data.version;
-      setState(data.state);
+      applyUpdate(data);
       failuresRef.current = 0;
       setConnected(true); // una lectura buena = estamos conectados
     } catch {
@@ -57,7 +62,7 @@ export function useRoom(code: string, session: Session | null): RoomHook {
       failuresRef.current += 1;
       setConnected(false);
     }
-  }, [code]);
+  }, [code, applyUpdate]);
 
   const act = useCallback(
     async (payload: Record<string, unknown>, opts: { silent?: boolean } = {}) => {
@@ -69,12 +74,8 @@ export function useRoom(code: string, session: Session | null): RoomHook {
       try {
         const res = await fetch(`/api/rooms/${code}/action`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...payload,
-            playerId: current.playerId,
-            token: current.token,
-          }),
+          headers: { 'Content-Type': 'application/json', ...credentialHeaders(current) },
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -83,7 +84,7 @@ export function useRoom(code: string, session: Session | null): RoomHook {
           await refresh();
           return;
         }
-        setState(data.state);
+        applyUpdate(data);
       } catch {
         // Solo los cortes de conexión ameritan aviso, y se va solo (ver page).
         if (!opts.silent) setError('Se cortó la conexión con el servidor.');
@@ -91,12 +92,13 @@ export function useRoom(code: string, session: Session | null): RoomHook {
         if (!opts.silent) setBusy(false);
       }
     },
-    [code, refresh]
+    [code, refresh, applyUpdate]
   );
 
+  // También al entrar a la sala: recién ahí el servidor manda la mano propia.
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, session]);
 
   // Tiempo real: escuchamos el latido de la sala.
   useEffect(() => {

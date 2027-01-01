@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 interface Score {
   name: string;
   points: number;
-  code: string;
   at: number | null;
 }
 
@@ -86,7 +85,7 @@ function ScoreList({ title, scores }: { title: string; scores: Score[] }) {
         <ol className="space-y-1">
           {scores.map((s, i) => (
             <li
-              key={`${s.code}-${i}`}
+              key={i}
               className="flex items-center gap-2 rounded-lg bg-white/5 px-3 py-1.5 text-sm"
             >
               <span className="w-5 text-center">{medal[i] ?? i + 1}</span>

@@ -293,6 +293,7 @@ export function GameTable({ state, youId, busy, act }: Props) {
       />
 
       <StickerBar
+        roomCode={state.code}
         busy={busy}
         myEmotes={state.players.find((p) => p.id === youId)?.emotes ?? []}
         act={act}

@@ -1,4 +1,6 @@
 import { adminDb } from './firebase-admin';
+import { timingSafeEqual } from 'node:crypto';
+import { randomInt } from './game/cards';
 import { RuleError } from './game/engine';
 import type { RoomState } from './game/types';
 
@@ -7,7 +9,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sin I, O, 0, 1
 export function makeCode(): string {
   let code = '';
   for (let i = 0; i < 5; i++) {
-    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+    code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
   }
   return code;
 }
@@ -63,7 +65,11 @@ function summary(state: RoomState) {
   };
 }
 
-const roomRef = (code: string) => adminDb().collection('rooms').doc(code.toUpperCase());
+function roomRef(code: string) {
+  const id = code.toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(id)) throw new NotFoundError('No existe esa sala.');
+  return adminDb().collection('rooms').doc(id);
+}
 
 /** Doc público con solo el número de versión: es lo que escuchan los clientes. */
 const pulseRef = (code: string) => adminDb().collection('pulse').doc(code.toUpperCase());
@@ -86,6 +92,7 @@ function recordGameTransitions(
     tx.set(games.doc(after.gameId), {
       code: after.code,
       name: after.name ?? `Sala ${after.code}`,
+      isPublic: after.isPublic ?? true,
       players: after.players.map((p) => p.name).slice(0, 8),
       totalRounds: after.totalRounds,
       gameLength: after.gameLength ?? null,
@@ -103,6 +110,7 @@ function recordGameTransitions(
       games.doc(after.gameId),
       {
         status: 'finished',
+        isPublic: after.isPublic ?? true,
         winner: winner?.name ?? null,
         winnerPoints: winner?.points ?? null,
         finishedAt: now,
@@ -115,7 +123,6 @@ function recordGameTransitions(
 
 export interface GameSummary {
   id: string;
-  code: string;
   name: string;
   players: string[];
   status: 'playing' | 'finished' | 'unfinished';
@@ -127,7 +134,10 @@ export interface GameSummary {
 /** Una partida "en juego" más vieja que esto se considera abandonada. */
 const GAME_STALE_MS = 90 * 60 * 1000;
 
-/** Historial de partidas, de la más nueva a la más vieja. */
+/**
+ * Historial de partidas públicas, de la más nueva a la más vieja. No incluye el
+ * código de la sala: con él, cualquiera podría entrar a una mesa privada.
+ */
 export async function listGames(limit = 30): Promise<GameSummary[]> {
   const db = adminDb();
   const now = Date.now();
@@ -148,7 +158,7 @@ export async function listGames(limit = 30): Promise<GameSummary[]> {
 
   const snap = await db.collection('games').orderBy('startedAt', 'desc').limit(limit).get();
 
-  return snap.docs.map((d) => {
+  return snap.docs.filter((d) => d.data().isPublic !== false).map((d) => {
     const g = d.data();
     let status: GameSummary['status'] = g.status === 'finished' ? 'finished' : 'playing';
     // Sigue "en juego" solo si hay una sala viva con esta partida; si no, no terminó.
@@ -159,7 +169,6 @@ export async function listGames(limit = 30): Promise<GameSummary[]> {
     }
     return {
       id: d.id,
-      code: g.code ?? '',
       name: g.name ?? 'Sala',
       players: g.players ?? [],
       status,
@@ -173,7 +182,6 @@ export async function listGames(limit = 30): Promise<GameSummary[]> {
 export interface TopScore {
   name: string;
   points: number;
-  code: string;
   at: number | null;
 }
 
@@ -195,13 +203,13 @@ export async function listTopScores(
   for (const d of snap.docs) {
     const g = d.data();
     const pts = g.winnerPoints;
-    if (typeof pts !== 'number' || !g.winner) continue;
+    if (typeof pts !== 'number' || !g.winner || g.isPublic === false) continue;
     // Formato: preferimos el guardado; si es viejo y no lo tiene, lo inferimos
     // por la cantidad de manos (corta = 9, larga = 18).
     const esLarga = g.gameLength === 'larga' || (g.gameLength == null && (g.totalRounds ?? 0) > 12);
     const list = esLarga ? larga : corta;
     if (list.length < perList) {
-      list.push({ name: g.winner, points: pts, code: g.code ?? '', at: g.finishedAt ?? null });
+      list.push({ name: g.winner, points: pts, at: g.finishedAt ?? null });
     }
     if (corta.length >= perList && larga.length >= perList) break;
   }
@@ -242,7 +250,7 @@ export async function insertRoom(state: RoomState): Promise<void> {
 export async function mutateRoom(
   code: string,
   mutate: (state: RoomState) => void
-): Promise<RoomState> {
+): Promise<{ state: RoomState; version: number }> {
   const ref = roomRef(code);
   const pulse = pulseRef(code);
 
@@ -270,7 +278,7 @@ export async function mutateRoom(
     // Historial de partidas (colección aparte, no se borra con la sala).
     recordGameTransitions(tx, before, draft, updatedAt);
 
-    return draft;
+    return { state: draft, version };
   });
 }
 
@@ -320,7 +328,7 @@ async function cleanupStaleRooms() {
     if (snap.empty) return;
 
     const batch = db.batch();
-    let any = false;
+    const closed: string[] = [];
     for (const d of snap.docs) {
       const doc = d.data() as RoomDoc;
       const age = now - (doc.updatedAt ?? 0);
@@ -338,9 +346,12 @@ async function cleanupStaleRooms() {
       }
       batch.delete(d.ref);
       batch.delete(db.collection('pulse').doc(d.id));
-      any = true;
+      closed.push(d.id);
     }
-    if (any) await batch.commit();
+    if (closed.length === 0) return;
+    await batch.commit();
+    // La señalización de voz guarda candidatos ICE, que incluyen IPs.
+    for (const code of closed) await db.recursiveDelete(db.collection('voice').doc(code));
   } catch {
     // La limpieza es best-effort: si falla, la lista sigue funcionando.
   }
@@ -371,6 +382,7 @@ export async function listRooms(limit = 30): Promise<RoomSummary[]> {
           name: doc.name ?? `Sala ${d.id}`,
           phase: doc.phase ?? 'lobby',
           playerCount: doc.playerCount ?? 0,
+          humanCount: doc.humanCount ?? 0,
           playerNames: doc.playerNames ?? [],
           round: doc.round ?? 0,
           totalRounds: doc.totalRounds ?? 0,
@@ -378,21 +390,27 @@ export async function listRooms(limit = 30): Promise<RoomSummary[]> {
           isPublic: doc.isPublic ?? true,
         };
       })
-      // Fuera: privadas, terminadas y vacías.
-      .filter((r) => r.isPublic && r.phase !== 'gameOver' && r.playerCount > 0)
+      // Fuera: privadas, terminadas y las que solo tienen bots.
+      .filter((r) => r.isPublic && r.phase !== 'gameOver' && r.humanCount > 0)
       // Primero las que están en lobby (se entra sin esperar), luego lo más nuevo.
       .sort((a, b) => {
         const aLobby = a.phase === 'lobby' ? 0 : 1;
         const bLobby = b.phase === 'lobby' ? 0 : 1;
         return aLobby - bLobby || b.updatedAt - a.updatedAt;
       })
-      .map(({ isPublic: _omit, ...r }) => r)
+      .map(({ isPublic: _isPublic, humanCount: _humanCount, ...r }) => r)
   );
 }
 
+export function isValidToken(state: RoomState, playerId: string, token: string): boolean {
+  if (!Object.hasOwn(state.tokens, playerId)) return false;
+  const expected = Buffer.from(state.tokens[playerId]);
+  const received = Buffer.from(token);
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}
+
 export function assertToken(state: RoomState, playerId: string, token: string) {
-  const expected = state.tokens[playerId];
-  if (!expected || expected !== token) {
+  if (!isValidToken(state, playerId, token)) {
     throw new RuleError('Credenciales inválidas para esta sala.');
   }
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { credentialHeaders, loadSession } from './session';
+
 /** ¿Está configurado Cloudinary? Si no, el botón "+" ni aparece. */
 export function cloudinaryEnabled(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME);
@@ -32,7 +34,7 @@ function videoDuration(file: File): Promise<number> {
  * Pide una firma a nuestro servidor y sube directo desde el navegador, así el
  * secret nunca viaja al cliente y no pasamos por el límite de body de Vercel.
  */
-export async function uploadEmote(file: File): Promise<string> {
+export async function uploadEmote(file: File, roomCode: string): Promise<string> {
   if (!file.type.startsWith('video/')) throw new Error('Tiene que ser un video.');
   if (file.size > MAX_BYTES) throw new Error('El video pesa demasiado (máx 20 MB).');
 
@@ -41,26 +43,7 @@ export async function uploadEmote(file: File): Promise<string> {
     throw new Error(`El video es muy largo (máx ${MAX_SECONDS} segundos).`);
   }
 
-  const signRes = await fetch('/api/cloudinary/sign', { method: 'POST' });
-  if (!signRes.ok) throw new Error('No se pudo preparar la subida.');
-  const { cloudName, apiKey, timestamp, folder, signature } = await signRes.json();
-
-  const form = new FormData();
-  form.append('file', file);
-  form.append('api_key', apiKey);
-  form.append('timestamp', String(timestamp));
-  form.append('folder', folder);
-  form.append('signature', signature);
-
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/video/upload`, {
-    method: 'POST',
-    body: form,
-  });
-  const data = await res.json();
-  if (!res.ok || !data.secure_url) {
-    throw new Error(data.error?.message ?? 'Cloudinary rechazó el video.');
-  }
-  return data.secure_url as string;
+  return upload(file, 'video', roomCode);
 }
 
 /** Reduce una imagen a un lado máximo antes de subirla, para no gastar cuota. */
@@ -122,24 +105,26 @@ async function squareCrop(file: File, size = 256, quality = 0.85): Promise<Blob>
  * como una URL corta en el estado, en vez de una data URL pesada que se baja
  * en cada actualización.
  */
-export async function uploadAvatar(file: File): Promise<string> {
+export async function uploadAvatar(file: File, roomCode: string): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('Tiene que ser una imagen.');
-  const blob = await squareCrop(file);
-  return uploadBlob(blob, 'image');
+  return upload(await squareCrop(file), 'image', roomCode);
 }
 
-/** Firma y sube un blob a Cloudinary; devuelve la URL segura. */
-async function uploadBlob(blob: Blob, kind: 'image' | 'video'): Promise<string> {
-  const signRes = await fetch('/api/cloudinary/sign', { method: 'POST' });
+/** Pide la firma al servidor y sube directo a Cloudinary; devuelve la URL. */
+async function upload(file: Blob, kind: 'image' | 'video', roomCode: string): Promise<string> {
+  const signRes = await fetch('/api/cloudinary/sign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...credentialHeaders(loadSession(roomCode)) },
+    body: JSON.stringify({ room: roomCode }),
+  });
   if (!signRes.ok) throw new Error('No se pudo preparar la subida.');
-  const { cloudName, apiKey, timestamp, folder, signature } = await signRes.json();
+  const { cloudName, apiKey, signature, params } = await signRes.json();
 
   const form = new FormData();
-  form.append('file', blob);
+  form.append('file', file);
   form.append('api_key', apiKey);
-  form.append('timestamp', String(timestamp));
-  form.append('folder', folder);
   form.append('signature', signature);
+  for (const [key, value] of Object.entries<string>(params)) form.append(key, value);
 
   const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${kind}/upload`, {
     method: 'POST',
@@ -153,29 +138,7 @@ async function uploadBlob(blob: Blob, kind: 'image' | 'video'): Promise<string> 
 }
 
 /** Sube una foto del chat a Cloudinary y devuelve su URL. */
-export async function uploadChatImage(file: File): Promise<string> {
+export async function uploadChatImage(file: File, roomCode: string): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('Tiene que ser una imagen.');
-
-  const blob = await shrinkImage(file);
-
-  const signRes = await fetch('/api/cloudinary/sign', { method: 'POST' });
-  if (!signRes.ok) throw new Error('No se pudo preparar la subida.');
-  const { cloudName, apiKey, timestamp, folder, signature } = await signRes.json();
-
-  const form = new FormData();
-  form.append('file', blob);
-  form.append('api_key', apiKey);
-  form.append('timestamp', String(timestamp));
-  form.append('folder', folder);
-  form.append('signature', signature);
-
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-    method: 'POST',
-    body: form,
-  });
-  const data = await res.json();
-  if (!res.ok || !data.secure_url) {
-    throw new Error(data.error?.message ?? 'Cloudinary rechazó la imagen.');
-  }
-  return data.secure_url as string;
+  return upload(await shrinkImage(file), 'image', roomCode);
 }

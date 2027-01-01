@@ -109,6 +109,8 @@ export interface RoomState {
    * antes de eso, así todos llegan a ver la última carta y quién se la llevó.
    */
   trickPauseUntil: number | null;
+  /** Momento (epoch ms) en que terminó la última ronda. null si no terminó ninguna. */
+  roundEndedAt: number | null;
   history: RoundHistory[];
   winnerId: string | null;
   log: string[];

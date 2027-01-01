@@ -81,7 +81,7 @@ export function Lobby({ state, youId, busy, act }: Props) {
         )}
       </div>
 
-      {you && <AvatarPicker name={you.name} avatar={you.avatar} busy={busy} act={act} />}
+      {you && <AvatarPicker roomCode={state.code} name={you.name} avatar={you.avatar} busy={busy} act={act} />}
 
       <div className="rounded-2xl border border-white/15 bg-black/30 p-5">
         <h2 className="mb-3 font-bold">

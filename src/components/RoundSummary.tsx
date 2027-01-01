@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import type { PublicState } from '@/lib/game/redact';
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
 
 export function RoundSummary({ state, youId, busy, act }: Props) {
   const last = state.history[state.history.length - 1];
-  const isHost = state.hostId === youId;
+  const canContinue = useCanContinue(state, state.hostId === youId);
   const isFinal = state.round >= state.totalRounds;
   const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? '';
 
@@ -72,7 +73,7 @@ export function RoundSummary({ state, youId, busy, act }: Props) {
         </ul>
       </div>
 
-      {isHost ? (
+      {canContinue ? (
         <button
           onClick={() => act({ type: 'nextRound' })}
           disabled={busy}
@@ -87,4 +88,18 @@ export function RoundSummary({ state, youId, busy, act }: Props) {
       )}
     </div>
   );
+}
+
+/** El anfitrión sigue cuando quiere; el resto, si él tarda demasiado. */
+function useCanContinue(state: PublicState, isHost: boolean): boolean {
+  const [waitedEnough, setWaitedEnough] = useState(false);
+
+  useEffect(() => {
+    if (isHost || !state.openContinueAt) return;
+    const wait = state.openContinueAt - state.serverNow;
+    const id = setTimeout(() => setWaitedEnough(true), Math.max(0, wait) + 300);
+    return () => clearTimeout(id);
+  }, [isHost, state.openContinueAt, state.serverNow]);
+
+  return isHost || waitedEnough;
 }

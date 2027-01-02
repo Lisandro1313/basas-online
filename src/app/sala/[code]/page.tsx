@@ -65,8 +65,10 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
               Volver al inicio
             </Link>
           </div>
-        ) : (
+        ) : room.connected ? (
           'Cargando sala…'
+        ) : (
+          'No llegamos al servidor. Reintentando…'
         )}
       </main>
     );

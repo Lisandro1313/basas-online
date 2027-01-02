@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { clientDb } from './firebase';
 import type { PublicState } from '@/lib/game/redact';
+import { isTemporary, nextDelay } from './retry';
 import { credentialHeaders, type Session } from './session';
 
 export interface RoomHook {
@@ -49,8 +50,12 @@ export function useRoom(code: string, session: Session | null): RoomHook {
         cache: 'no-store',
         headers: credentialHeaders(current),
       });
+      // Un servidor caído se trata igual que un corte: esperamos cada vez más.
+      if (isTemporary(res.status)) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (!res.ok) {
+        failuresRef.current = 0;
+        setConnected(true);
         setError(data.error ?? 'No se pudo leer la sala.');
         return;
       }
@@ -122,16 +127,13 @@ export function useRoom(code: string, session: Session | null): RoomHook {
   }, [code, refresh]);
 
   // Respaldo y reconexión. Con el listener consultamos poco; sin él, más seguido;
-  // y si la red se cae, con reintento exponencial (1,2,4,8→15s) para no martillar
+  // y si la red o el servidor se caen, con reintento exponencial para no martillar
   // ni gastar datos al pedo, volviendo al ritmo normal apenas se recupera.
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
 
     const schedule = () => {
-      const fails = failuresRef.current;
-      const delay =
-        fails > 0 ? Math.min(15000, 1000 * 2 ** (fails - 1)) : live ? 20000 : 3000;
       timer = setTimeout(async () => {
         // Con la pestaña oculta no consultamos: una ventana olvidada no gasta
         // cuota. El listener en tiempo real igual capta cambios si vuelve.
@@ -139,7 +141,7 @@ export function useRoom(code: string, session: Session | null): RoomHook {
           await refresh();
         }
         if (!stop) schedule();
-      }, delay);
+      }, nextDelay(failuresRef.current, live));
     };
 
     schedule();
